@@ -85,12 +85,13 @@ class ImportWindowTests(unittest.TestCase):
         dialog.set_links("https://example.org/a\nlixo\nhttps://example.org/a\nhttps://example.org/b")
         self.assertEqual(dialog.urls(), ["https://example.org/a", "https://example.org/b"])
         self.assertTrue(dialog.accept_button.isEnabled())
-        self.assertIn("2 links prontos", dialog.count.text())
-        self.assertIn("1 linha inválida", dialog.count.text())
+        self.assertEqual(dialog.count.text(), "2 links prontos · 1 linha ignorada")
+        self.assertEqual(dialog.accept_button.text(), "Importar 2")
 
         dialog.editor.setPlainText("lixo")
         self.assertEqual(dialog.urls(), [])
         self.assertFalse(dialog.accept_button.isEnabled())
+        self.assertEqual(dialog.accept_button.text(), "Importar")
         dialog.deleteLater()
 
     def test_appending_a_batch_keeps_existing_rows_and_selection(self):

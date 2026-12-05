@@ -16,11 +16,11 @@ from urllib.parse import urlparse
 from PIL import Image, ImageOps
 from PIL.ImageQt import ImageQt
 
-from PySide6.QtCore import QByteArray, QEasingCurve, QObject, QPropertyAnimation, QSettings, QSize, QStandardPaths, QThread, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QPixmap, QShortcut
+from PySide6.QtCore import QByteArray, QEasingCurve, QObject, QPropertyAnimation, QRect, QSettings, QSize, QStandardPaths, QThread, QTimer, QUrl, Qt, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QDialogButtonBox, QFileDialog, QGraphicsOpacityEffect, QInputDialog, QLabel,
-    QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QStackedWidget, QVBoxLayout,
+    QApplication, QDialog, QFileDialog, QGraphicsOpacityEffect, QHBoxLayout, QInputDialog, QLabel,
+    QListWidgetItem, QMainWindow, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .epub_export import export_manga, export_pdf
@@ -76,6 +76,11 @@ def _sort_dropped(paths: list[Path]) -> tuple[list[Path], list[Path], list[Path]
     return folders, images, pdfs, len(paths) - len(folders) - len(images) - len(pdfs)
 
 
+def _is_link(value: str) -> bool:
+    parsed = urlparse(value)
+    return parsed.scheme.lower() in {"http", "https"} and bool(parsed.netloc)
+
+
 def parse_url_lines(text: str) -> tuple[list[str], int]:
     """Ordered, de-duplicated http(s) links from pasted text, plus the count of rejected lines."""
     urls: list[str] = []
@@ -85,8 +90,7 @@ def parse_url_lines(text: str) -> tuple[list[str], int]:
         value = line.strip()
         if not value:
             continue
-        parsed = urlparse(value)
-        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        if not _is_link(value):
             rejected += 1
             continue
         if value not in seen:
@@ -159,6 +163,56 @@ class ImportProgress(QObject):
     advanced = Signal(int, int, str)
 
 
+class _LinkMarks(QWidget):
+    def __init__(self, editor: "LinkEditor"):
+        super().__init__(editor)
+        self.editor = editor
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def paintEvent(self, event):
+        self.editor.paint_marks(self, event)
+
+
+class LinkEditor(QPlainTextEdit):
+    """One link per line, in the interface font, with a ✓ or × beside every filled line."""
+
+    MARK_WIDTH = 28
+
+    def __init__(self):
+        super().__init__()
+        self.setViewportMargins(self.MARK_WIDTH, 0, 0, 0)
+        self.marks = _LinkMarks(self)
+        self.updateRequest.connect(self._scroll_marks)
+        self.textChanged.connect(self.marks.update)
+
+    def _scroll_marks(self, rect, dy: int):
+        if dy:
+            self.marks.scroll(0, dy)
+        else:
+            self.marks.update(0, rect.y(), self.marks.width(), rect.height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        area = self.contentsRect()
+        self.marks.setGeometry(QRect(area.left(), area.top(), self.MARK_WIDTH, area.height()))
+
+    def paint_marks(self, widget: QWidget, event):
+        painter = QPainter(widget)
+        painter.setFont(self.font())
+        line = self.fontMetrics().lineSpacing()
+        block = self.firstVisibleBlock()
+        top = round(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
+        while block.isValid() and top <= event.rect().bottom():
+            value = block.text().strip()
+            if block.isVisible() and value:
+                valid = _is_link(value)
+                painter.setPen(QColor(SUCCESS if valid else SEAL_DARK))
+                painter.drawText(QRect(0, top, widget.width() - 8, line),
+                                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, "✓" if valid else "×")
+            top += round(self.blockBoundingRect(block).height())
+            block = block.next()
+
+
 class UrlImportDialog(QDialog):
     """Paste one or more public links, one per line."""
 
@@ -167,26 +221,50 @@ class UrlImportDialog(QDialog):
         self.setWindowTitle(title)
         self.setMinimumWidth(560)
         self.summary = summary
+        self.accept_label = accept_label
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 14)
-        layout.setSpacing(10)
-        label = QLabel(hint)
-        label.setWordWrap(True)
-        layout.addWidget(label)
-        self.editor = QPlainTextEdit()
+        layout.setContentsMargins(26, 24, 26, 22)
+        layout.setSpacing(0)
+        heading = QLabel(title)
+        heading.setObjectName("dialogTitle")
+        note = QLabel(hint)
+        note.setObjectName("cardBody")
+        note.setWordWrap(True)
+        self.editor = LinkEditor()
+        self.editor.setObjectName("urlEditor")
+        self.editor.setAccessibleName(hint)
         self.editor.setPlaceholderText("https://exemplo.org/capitulo-1")
         self.editor.setFixedHeight(160)
-        layout.addWidget(self.editor)
         self.count = QLabel("")
+        self.count.setObjectName("urlCount")
+        self.accept_button = self._dialog_button(accept_label, "ink", self.accept)
+        cancel = self._dialog_button(cancel_label, "outline", self.reject)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(10)
+        buttons.addStretch()
+        buttons.addWidget(cancel)
+        buttons.addWidget(self.accept_button)
+        layout.addWidget(heading)
+        layout.addSpacing(4)
+        layout.addWidget(note)
+        layout.addSpacing(14)
+        layout.addWidget(self.editor)
+        layout.addSpacing(10)
         layout.addWidget(self.count)
-        self.buttons = QDialogButtonBox()
-        self.accept_button = self.buttons.addButton(accept_label, QDialogButtonBox.ButtonRole.AcceptRole)
-        self.buttons.addButton(cancel_label, QDialogButtonBox.ButtonRole.RejectRole)
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
-        layout.addWidget(self.buttons)
+        layout.addSpacing(18)
+        layout.addLayout(buttons)
         self.editor.textChanged.connect(self._sync)
         self._sync()
+
+    @staticmethod
+    def _dialog_button(label: str, kind: str, callback) -> QPushButton:
+        button = QPushButton(label)
+        button.setProperty("kind", kind)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFixedHeight(36)
+        button.setMinimumWidth(96)
+        button.clicked.connect(lambda _checked=False: callback())
+        return button
 
     def set_links(self, text: str):
         """Pre-fill from the clipboard without overwriting what the user already typed."""
@@ -197,8 +275,15 @@ class UrlImportDialog(QDialog):
         return parse_url_lines(self.editor.toPlainText())[0]
 
     def _sync(self):
-        urls, rejected = parse_url_lines(self.editor.toPlainText())
+        text = self.editor.toPlainText()
+        urls, rejected = parse_url_lines(text)
         self.count.setText(self.summary(len(urls), rejected))
+        tone = "ok" if urls else "warn" if text.strip() else ""
+        if self.count.property("tone") != tone:
+            self.count.setProperty("tone", tone)
+            self.count.style().unpolish(self.count)
+            self.count.style().polish(self.count)
+        self.accept_button.setText(f"{self.accept_label} {len(urls)}" if urls else self.accept_label)
         self.accept_button.setEnabled(bool(urls))
 
 
@@ -223,6 +308,9 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         self.import_progress: ImportProgress | None = None
         self.busy = False
         self.failure: str | None = None
+        self.body_card: str | None = None
+        self.body_card_mode = "pdf"
+        self._error_callback = None
         self._analysis_origin: tuple[str, str] | None = None
         self._pending_language: str | None = None
         self._bar_bucket: int | None = None
@@ -285,6 +373,9 @@ class MainWindow(WorkspaceLayout, QMainWindow):
 
     def _message(self, value: str, tone: str = "info"):
         self.failure = None
+        if self.body_card == "error":
+            self.body_card = None
+            self._sync_body()
         self._show_activity(value, tone)
 
     def _show_activity(self, value: str, tone: str):
@@ -311,6 +402,7 @@ class MainWindow(WorkspaceLayout, QMainWindow):
             self._set_tone("info")
 
     def _build_ui(self):
+        self.body_card = None
         self.language_toggles = []
         self.text_buttons = []
         self.add_buttons = []
@@ -391,13 +483,48 @@ class MainWindow(WorkspaceLayout, QMainWindow):
     def _set_mode(self, mode: str):
         switched = mode != self.mode
         self.mode = mode
-        self.mode_stack.setCurrentIndex(0 if mode == "pdf" else 1)
+        if switched and self.body_card == "error":
+            self.body_card = None
+        self._sync_body()
         self.tab_buttons[mode].setChecked(True)
-        self.pdf_import_button.setVisible(mode == "pdf")
-        self.manga_add_group.setVisible(mode == "manga")
         self._refresh_status()
         if switched:
             self._retire_mode_note()
+
+    def _sync_body(self):
+        """The body shows a task or failure card only in the mode it belongs to; otherwise that mode's own pages."""
+        if self.body_card and self.body_card_mode == self.mode:
+            self.card_stack.setCurrentIndex(0 if self.body_card == "loading" else 1)
+            self.mode_stack.setCurrentIndex(2)
+        else:
+            self.mode_stack.setCurrentIndex(0 if self.mode == "pdf" else 1)
+
+    def _body_has_content(self) -> bool:
+        return bool(self.pdf and self.pdf.blocks) if self.mode == "pdf" else bool(self.manga.pages)
+
+    def _show_card(self, card: str):
+        self.body_card = card
+        self.body_card_mode = self.mode
+        self._sync_body()
+
+    def _show_loading(self, label: str, subject: str):
+        self.loading_title.setText(self._t(label).rstrip(".…"))
+        self.loading_file.setText(subject)
+        self.loading_file.setVisible(bool(subject))
+        self.loading_step.clear()
+        self.card_bar.start()
+        self._show_card("loading")
+
+    def _dismiss_error(self):
+        if self.body_card == "error":
+            self.body_card = None
+            self._sync_body()
+
+    def _run_error_action(self):
+        callback = self._error_callback
+        self._dismiss_error()
+        if callback is not None:
+            callback()
 
     def _retire_mode_note(self):
         """The other mode's note is stale; a running task or a warning keeps its line."""
@@ -417,6 +544,9 @@ class MainWindow(WorkspaceLayout, QMainWindow):
             chapters = len([p for p in self.manga.pages if str(p) in self.manga.chapter_titles])
             summary = self._t("{pages} páginas · {chapters} capítulos", pages=len(self.manga.pages), chapters=chapters) if ready else ""
             missing = "Adicione páginas para poder exportar."
+        # Until there is something to work on, the body's drop card is the only way in.
+        self.pdf_import_button.setVisible(self.mode == "pdf" and ready)
+        self.manga_add_group.setVisible(self.mode == "manga" and ready)
         self.export_button.setEnabled(ready and not self.busy)
         # A disabled button says why, so the missing step is never a guess.
         if self.busy:
@@ -483,12 +613,16 @@ class MainWindow(WorkspaceLayout, QMainWindow):
             toggle.setEnabled(not busy)
         self.cancel_button.setVisible(busy)
         self.cancel_button.setEnabled(busy)
+        self.card_cancel_button.setEnabled(busy)
         self.shortcut_cancel.setEnabled(busy)
         self._refresh_status()
 
-    def _start(self, label: str, function, done, *args, on_error=None, on_end=None) -> TaskThread:
+    def _start(self, label: str, function, done, *args, on_error=None, on_end=None, subject: str = "") -> TaskThread:
         self._message(self._t(label))
         self.ribbon.start()
+        # A task on a named file, or on a body with nothing in it yet, gets a card; edits to a project keep the ribbon.
+        if subject or not self._body_has_content():
+            self._show_loading(label, subject)
         task = TaskThread(function, *args)
         self.tasks.append(task)
         # Queued callbacks always land on the GUI thread, whatever thread emits the signal.
@@ -507,6 +641,7 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         for task in self.tasks:
             task.cancel()
         self.cancel_button.setEnabled(False)
+        self.card_cancel_button.setEnabled(False)
         self._message(self._t("Cancelando..."))
 
     def _task_finished(self, task: TaskThread):
@@ -515,15 +650,34 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         task.deleteLater()
         if not self.tasks:
             self.ribbon.stop()
+            self.card_bar.stop()
+            if self.body_card == "loading":
+                self.body_card = None
+                self._sync_body()
             self._set_busy(False)
             if task.is_cancelled() and self.failure is None:
                 self._message(self._t("Tarefa cancelada."))
 
-    def _error(self, message: str):
+    def _error(self, message: str, *, title: str | None = None, advice: str | None = None, action=None):
+        """Show a failure as a card in the body; `action` is a (label, callback) pair for the way forward."""
+        technical = message
         message = translate_engine_message(message, self.ui_language)
+        if self.screen_name == "start":
+            self._show_workspace(self.mode)
         self.failure = message
         self._show_activity(self._t("Falha: {message}", message=message), "failure")
-        QMessageBox.critical(self, APP_NAME, message)
+        self.error_title.setText(self._t(title or "Não foi possível concluir a tarefa"))
+        self.error_cause.setText(message)
+        self.error_advice.setText(self._t(advice or "Tente de novo. Se o problema continuar, abra “Detalhes” e confira a mensagem técnica."))
+        self.error_details.setPlainText(technical)
+        self.error_details_button.setChecked(False)
+        self._error_callback = action[1] if action else None
+        label = self._t(action[0] if action else "Voltar")
+        self.error_action.setText(label)
+        self.error_action.setAccessibleName(label)
+        self.error_back.setVisible(action is not None)
+        self._show_card("error")
+        self.error_action.setFocus()
 
     def _retire_tasks(self, timeout_ms: int = 3000):
         """Stop workers before the window goes away; one that ignores cancellation is never destroyed."""
@@ -677,18 +831,20 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         # Keep the origin so a failed analysis can put the user back where they were.
         self._analysis_origin = (self.screen_name, self.mode)
         self._show_workspace("pdf")
-        self._start("Analisando PDF...", analyze_pdf, self._pdf_loaded, path, on_error=self._analysis_failed)
+        self._start("Analisando PDF...", analyze_pdf, self._pdf_loaded, path, on_error=self._analysis_failed,
+                    subject=Path(path).name)
 
     def _analysis_failed(self, message: str):
         origin = self._analysis_origin or (self.screen_name, self.mode)
         self._analysis_origin = None
         if self.pdf is None:
             self.pdf_stack.setCurrentIndex(0)
-        if origin[0] == "start":
-            self._show_start()
-        else:
+        if origin[0] == "workspace":
             self._show_workspace(origin[1])
-        self._error(message)
+        # The reason has to be seen where the user is looking, so the workspace stays even when the app started here.
+        self._error(message, title="Não foi possível abrir este PDF",
+                    advice="• Confira se o arquivo abre em outro leitor de PDF.\n• Se ele tiver senha, remova-a antes de importar.",
+                    action=("Escolher outro PDF", self._open_pdf))
 
     def _pdf_loaded(self, project: PdfProject):
         self._analysis_origin = None
@@ -1100,11 +1256,11 @@ class MainWindow(WorkspaceLayout, QMainWindow):
     def _link_counts(self, valid: int, rejected: int) -> str:
         parts = [self._plural(valid, "{n} link pronto", "{n} links prontos")]
         if rejected:
-            parts.append(self._plural(rejected, "{n} linha inválida ignorada", "{n} linhas inválidas ignoradas"))
+            parts.append(self._plural(rejected, "{n} linha ignorada", "{n} linhas ignoradas"))
         return " · ".join(parts)
 
     def _add_url(self):
-        dialog = UrlImportDialog(self, self._t("Importar imagens"),
+        dialog = UrlImportDialog(self, self._t("Importar de links"),
                                  self._t("Cole um ou vários links (um por linha) de imagens ou páginas públicas:"),
                                  self._link_counts, self._t("Importar"), self._t("Cancelar"))
         links = self._clipboard_links()
@@ -1130,8 +1286,11 @@ class MainWindow(WorkspaceLayout, QMainWindow):
 
     def _import_progress(self, done: int, total: int, message: str):
         self.ribbon.set_progress(done, total)
+        self.card_bar.set_progress(done, total)
         detail = translate_engine_message(message, self.ui_language)
-        self.activity.setText(self._t("Baixando {done}/{total} — {detail}", done=done, total=total, detail=detail))
+        text = self._t("Baixando {done}/{total} — {detail}", done=done, total=total, detail=detail)
+        self.activity.setText(text)
+        self.loading_step.setText(text)
 
     def _import_finished(self, download: tempfile.TemporaryDirectory):
         """A cancelled or empty import leaves no pages behind, so its folder can go."""

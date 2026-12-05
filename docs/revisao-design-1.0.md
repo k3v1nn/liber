@@ -1,6 +1,6 @@
 # Revisão de design — Liber 1.0
 
-Status: **proposta, nada aplicado**. Nenhuma mudança visual foi feita no código; aguarda aprovação do Kevin.
+Status: **P1-1, P1-2, P1-3, P1-4 e P2-5 aprovados e aplicados na 1.0** (capturas do resultado em [`design-review/final/`](design-review/final/)). Os demais itens (P2-6 a P3-11) seguem como proposta para a 1.1.
 
 ## Como foi feita
 

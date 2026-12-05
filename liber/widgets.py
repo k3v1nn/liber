@@ -204,11 +204,13 @@ class CoverThumb(QWidget):
 
 
 class ProgressRibbon(QWidget):
-    """A thin red ribbon under the toolbar that runs while a task is busy."""
+    """A red ribbon that runs while a task is busy: 2 px under the toolbar, or a thicker rounded bar inside a card."""
 
-    def __init__(self):
+    def __init__(self, thickness: int = 2, track: str | None = None):
         super().__init__()
-        self.setFixedHeight(2)
+        self.thickness = thickness
+        self.track = track
+        self.setFixedHeight(thickness)
         self.phase = 0.0
         self.fraction: float | None = None
         self.animation = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=1500, loopCount=-1)
@@ -236,13 +238,21 @@ class ProgressRibbon(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        bounds = QRectF(0, 0, self.width(), self.thickness)
+        if self.thickness > 2:
+            clip = QPainterPath()
+            clip.addRoundedRect(bounds, self.thickness / 2, self.thickness / 2)
+            painter.setClipPath(clip)
+        if self.track:
+            painter.fillRect(bounds, QColor(self.track))
         if self.fraction is not None:
-            painter.fillRect(QRectF(0, 0, self.width() * self.fraction, 2), QColor(SEAL))
+            painter.fillRect(QRectF(0, 0, self.width() * self.fraction, self.thickness), QColor(SEAL))
             return
         if self.animation.state() != QVariantAnimation.State.Running:
             return
         segment = self.width() * .3
-        painter.fillRect(QRectF(-segment + (self.width() + segment) * self.phase, 0, segment, 2), QColor(SEAL))
+        painter.fillRect(QRectF(-segment + (self.width() + segment) * self.phase, 0, segment, self.thickness), QColor(SEAL))
 
 
 class ElidedLabel(QLabel):

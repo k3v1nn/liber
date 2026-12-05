@@ -109,8 +109,7 @@ class FeedbackTests(unittest.TestCase):
 
     def test_failure_is_styled_apart_and_cleared_by_the_next_success(self):
         self.window._show_workspace("pdf")
-        with patch("liber.gui.QMessageBox.critical"):
-            self.window._error("não foi possível converter")
+        self.window._error("não foi possível converter")
         self.assertEqual(self.window.activity.property("tone"), "failure")
         self.assertTrue(self.window.activity_icon.isVisibleTo(self.window))
 
@@ -154,8 +153,7 @@ class FeedbackTests(unittest.TestCase):
         self.window._message("Analisando PDF...")
         self.window._set_mode("pdf")
         self.assertEqual(self.window.activity.text(), "Analisando PDF...")
-        with patch("liber.gui.QMessageBox.critical"):
-            self.window._error("não foi possível converter")
+        self.window._error("não foi possível converter")
         self.window._set_mode("manga")
         self.assertIn("não foi possível converter", self.window.activity.text())
         self.window._set_busy(False)

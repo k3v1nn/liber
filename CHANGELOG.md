@@ -14,6 +14,8 @@ First stable version.
 - `liber.__version__`, also sent in the URL importer's User-Agent.
 
 ### Changed
+- New empty-state drop cards, an in-body loading card, an in-body error card (replacing the error dialog) and a restyled link-import dialog with per-line validation.
+- Secondary text color darkened to meet 4.5:1 contrast.
 - The project, package, executable and release files are now named **Liber** (`python -m liber`, `Liber-<system>-<arch>.zip`). The Python package `conversor` became `liber`.
 - The source archive inside each release ZIP is now `source-code.zip` (was `codigo-fonte.zip`), and release ZIPs also include `README.pt-BR.md`.
 - Window and temporary-folder settings use the `Liber` name; preferences saved by earlier builds under `ConversorEPUB` are not migrated and fall back to defaults.

@@ -8,7 +8,9 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
-from .appearance import APP_NAME, GILT, INK, PAPER, TEXT_2, WARN_INK, app_icon, brand_mark, line_icon, CleanComboBox as QComboBox
+from .appearance import (
+    APP_NAME, GILT, INK, LINE_2, PAPER, TEXT_2, TEXT_3, WARN_INK, app_icon, brand_mark, line_icon, CleanComboBox as QComboBox,
+)
 from .models import BLOCK_ROLES, PAGE_ROLES
 from .widgets import (
     BookShelf, CoverThumb, ElidedLabel, PageFrame, PageList, PagePreview, PaperSurface, ProgressRibbon,
@@ -196,6 +198,8 @@ class WorkspaceLayout:
         self.mode_stack = QStackedWidget()
         self.mode_stack.addWidget(self._pdf_body())
         self.mode_stack.addWidget(self._manga_body())
+        # A task or a failure takes over the body of either mode with a card (index 2).
+        self.mode_stack.addWidget(self._state_page())
         layout.addWidget(self.mode_stack, 1)
         layout.addWidget(self._line())
         footer = QWidget()
@@ -247,6 +251,14 @@ class WorkspaceLayout:
             self.text_buttons.append(button)
             row.addWidget(button)
         row.addStretch()
+        # The slot stays reserved while hidden, so starting a task never moves the buttons beside it.
+        self.cancel_button = self._button("Cancelar", self._cancel_task, "outline", height=32)
+        self.cancel_button.setToolTip(self._with_shortcut(self._t("Cancelar"), Qt.Key.Key_Escape))
+        reserve = self.cancel_button.sizePolicy()
+        reserve.setRetainSizeWhenHidden(True)
+        self.cancel_button.setSizePolicy(reserve)
+        self.cancel_button.setVisible(False)
+        row.addWidget(self.cancel_button)
         self.pdf_import_button = self._button("Importar PDF", self._open_pdf, icon="file")
         self.pdf_import_button.setToolTip(self._with_shortcut(self._t("Importar PDF"), QKeySequence.StandardKey.Open))
         self.text_buttons.append(self.pdf_import_button)
@@ -276,10 +288,6 @@ class WorkspaceLayout:
         row.addSpacing(6)
         row.addWidget(self._language_toggle())
         row.addSpacing(6)
-        self.cancel_button = self._button("Cancelar", self._cancel_task, "outline", height=32)
-        self.cancel_button.setToolTip(self._with_shortcut(self._t("Cancelar"), Qt.Key.Key_Escape))
-        self.cancel_button.setVisible(False)
-        row.addWidget(self.cancel_button)
         self.export_button = self._button("Gerar EPUB", self._export_current, "seal", "download", "#fff6ea", height=34)
         row.addWidget(self.export_button)
         return bar
@@ -293,35 +301,176 @@ class WorkspaceLayout:
              "Importar URL — cole um ou vários links (um por linha); as imagens somam-se às páginas atuais."),
         )
 
-    def _empty_state(self, title, description, actions, hint=""):
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(24, 24, 24, 24)
+    def _card_page(self, card, width):
+        """Centres a card in the body; it shrinks with the window and scrolls instead of clipping."""
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(24, 24, 24, 24)
+        outer.setSpacing(0)
+        outer.addStretch(2)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        card.setMaximumWidth(width)
+        card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        row.addStretch(1)
+        row.addWidget(card, 100)
+        row.addStretch(1)
+        outer.addLayout(row)
+        return page, outer
+
+    def _steps_row(self, steps):
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch()
+        for index, step in enumerate(steps):
+            if index:
+                arrow = QLabel("→")
+                arrow.setObjectName("stepArrow")
+                row.addWidget(arrow)
+            badge = QLabel(str(index + 1))
+            badge.setObjectName("stepBadge")
+            badge.setFixedSize(20, 20)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            badge.setProperty("current", index == 0)
+            text = self._plain_label(step, "stepText")
+            text.setProperty("current", index == 0)
+            row.addWidget(badge)
+            row.addWidget(text)
+        row.addStretch()
+        return row
+
+    def _empty_state(self, icon, title, description, actions, steps, width=520):
+        """A drop-zone card: what to drop, how to pick it instead, and the three steps ahead."""
+        card = QFrame()
+        card.setObjectName("dropCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(32, 28, 32, 24)
         layout.setSpacing(0)
-        layout.addStretch(2)
-        heading = self._label(title, "emptyTitle")
+        glyph = QLabel()
+        glyph.setPixmap(line_icon(icon, TEXT_3, 36).pixmap(QSize(36, 36)))
+        glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        glyph.setAccessibleName(self._t(title))
+        heading = self._label(title, "cardTitle")
         heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        text = self._centered_text(description, "muted", 420)
-        layout.addWidget(heading)
+        text = self._label(description, "cardBody")
+        text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(glyph)
         layout.addSpacing(10)
-        layout.addWidget(text, 0, Qt.AlignmentFlag.AlignHCenter)
-        layout.addSpacing(22)
+        layout.addWidget(heading)
+        layout.addSpacing(6)
+        layout.addWidget(text)
+        layout.addSpacing(20)
         row = QHBoxLayout()
         row.setSpacing(10)
         row.addStretch()
-        for index, (icon, label, callback) in enumerate(actions):
-            button = self._button(label, callback, "ink" if index == 0 else "outline", icon, PAPER if index == 0 else INK, height=40)
+        for index, (button_icon, label, callback) in enumerate(actions):
+            # A single action is the primary one; several sources are equal blocks.
+            primary = len(actions) == 1
+            button = self._button(label, callback, "ink" if primary else "outline", button_icon, PAPER if primary else INK, height=44)
+            if primary:
+                button.setMinimumWidth(190)
+            else:
+                button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             self.empty_action_buttons.append(button)
-            row.addWidget(button)
+            row.addWidget(button, 0 if primary else 1)
         row.addStretch()
         layout.addLayout(row)
-        if hint:
-            note = self._label(hint, "hint")
-            note.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            layout.addSpacing(14)
-            layout.addWidget(note)
-        layout.addStretch(3)
-        return widget
+        layout.addSpacing(22)
+        layout.addWidget(self._line())
+        layout.addSpacing(16)
+        layout.addLayout(self._steps_row(steps))
+        page, outer = self._card_page(card, width)
+        note = self._label("Seus arquivos não saem do computador.", "privacy")
+        note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        outer.addSpacing(14)
+        outer.addWidget(note)
+        outer.addStretch(3)
+        return self._scrolling(page)
+
+    def _state_page(self):
+        self.card_stack = QStackedWidget()
+        self.card_stack.addWidget(self._loading_card())
+        self.card_stack.addWidget(self._error_card())
+        return self.card_stack
+
+    def _loading_card(self):
+        card = QFrame()
+        card.setObjectName("stateCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(32, 28, 32, 26)
+        layout.setSpacing(0)
+        self.loading_title = self._label("", "cardTitle")
+        self.loading_file = ElidedLabel("", Qt.TextElideMode.ElideMiddle)
+        self.loading_file.setObjectName("cardFile")
+        self.loading_step = self._label("", "cardBody")
+        self.loading_step.setMinimumHeight(20)
+        # Indeterminate until a worker reports a fraction; nothing here invents progress.
+        self.card_bar = ProgressRibbon(8, LINE_2)
+        self.card_cancel_button = self._button("Cancelar", self._cancel_task, "outline", height=34)
+        self.card_cancel_button.setToolTip(self._with_shortcut(self._t("Cancelar"), Qt.Key.Key_Escape))
+        layout.addWidget(self.loading_title)
+        layout.addSpacing(4)
+        layout.addWidget(self.loading_file)
+        layout.addSpacing(22)
+        layout.addWidget(self.card_bar)
+        layout.addSpacing(10)
+        layout.addWidget(self.loading_step)
+        layout.addSpacing(18)
+        layout.addWidget(self.card_cancel_button, 0, Qt.AlignmentFlag.AlignLeft)
+        page, outer = self._card_page(card, 460)
+        outer.addStretch(3)
+        return self._scrolling(page)
+
+    def _error_card(self):
+        card = QFrame()
+        card.setObjectName("errorCard")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(32, 28, 32, 26)
+        layout.setSpacing(0)
+        head = QHBoxLayout()
+        head.setSpacing(14)
+        badge = QLabel("!")
+        badge.setObjectName("errorBadge")
+        badge.setFixedSize(36, 36)
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.error_title = self._label("", "cardTitle")
+        head.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
+        head.addWidget(self.error_title, 1)
+        self.error_cause = self._label("", "cardBody")
+        self.error_cause.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.error_advice = self._label("", "cardBody")
+        self.error_details = QPlainTextEdit()
+        self.error_details.setObjectName("errorDetails")
+        self.error_details.setAccessibleName(self._t("Detalhes"))
+        self.error_details.setReadOnly(True)
+        self.error_details.setFixedHeight(92)
+        self.error_details.hide()
+        self.error_action = self._button("Voltar", self._run_error_action, "ink", height=38)
+        self.error_details_button = self._button("Detalhes", None, "outline", height=38)
+        self.error_details_button.setCheckable(True)
+        self.error_details_button.toggled.connect(self.error_details.setVisible)
+        self.error_back = self._button("Voltar", self._dismiss_error, "link", height=38)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(10)
+        buttons.addWidget(self.error_action)
+        buttons.addWidget(self.error_details_button)
+        buttons.addSpacing(6)
+        buttons.addWidget(self.error_back)
+        buttons.addStretch()
+        layout.addLayout(head)
+        layout.addSpacing(12)
+        layout.addWidget(self.error_cause)
+        layout.addSpacing(16)
+        layout.addWidget(self._label("O que fazer", "adviceTitle"))
+        layout.addSpacing(4)
+        layout.addWidget(self.error_advice)
+        layout.addSpacing(20)
+        layout.addLayout(buttons)
+        layout.addSpacing(12)
+        layout.addWidget(self.error_details)
+        page, outer = self._card_page(card, 520)
+        outer.addStretch(3)
+        return self._scrolling(page)
 
     def _side_panel(self, mode):
         fields = []
@@ -419,8 +568,8 @@ class WorkspaceLayout:
     def _pdf_body(self):
         self.pdf_stack = QStackedWidget()
         self.pdf_stack.addWidget(self._empty_state(
-            "Nenhum PDF aberto", "Importe um PDF para revisar capítulos, capa e texto antes de gerar o EPUB.",
-            (("file", "Importar PDF", self._open_pdf),), "ou arraste o arquivo para a janela"))
+            "file", "Solte um PDF aqui", "ou escolha um arquivo do seu computador",
+            (("file", "Escolher PDF", self._open_pdf),), ("Importar", "Revisar a estrutura", "Gerar EPUB")))
         side = self._side_panel("pdf")
         self.pdf_count = self._label("", "count")
         middle, listing = self._column("Estrutura", self.pdf_count)
@@ -485,9 +634,9 @@ class WorkspaceLayout:
     def _manga_body(self):
         self.manga_stack = QStackedWidget()
         self.manga_stack.addWidget(self._empty_state(
-            "Nenhuma página ainda", "Adicione imagens, uma pasta, um PDF de HQ ou uma URL pública para montar a HQ.",
-            [(icon, full if icon == "image" else label, callback) for icon, label, full, callback, _short, _tooltip in self._manga_sources()],
-            "Você pode juntar vários links, pastas e PDFs: todas as páginas entram no mesmo EPUB, na ordem que você revisar."))
+            "image", "Solte as páginas da HQ aqui", "imagens, uma pasta, um PDF de HQ ou links públicos; tudo entra no mesmo EPUB",
+            [(icon, label, callback) for icon, label, _full, callback, _short, _tooltip in self._manga_sources()],
+            ("Importar", "Revisar as páginas", "Gerar EPUB"), width=620))
         side = self._side_panel("manga")
         self.manga_count = self._label("", "count")
         middle, listing = self._column("Páginas", self.manga_count)

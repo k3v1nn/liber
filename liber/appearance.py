@@ -18,7 +18,7 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 INK, INK_2 = "#17130f", "#2a231c"
 PAPER, PAPER_2, PAGE = "#f3ebdc", "#ece2cf", "#fbf7ee"
 LINE, LINE_2 = "#dccfb6", "#e6dcc8"
-TEXT, TEXT_2, TEXT_3 = "#2a221b", "#6b5d4d", "#9a8b76"
+TEXT, TEXT_2, TEXT_3 = "#2a221b", "#6b5d4d", "#74654f"
 SEAL, SEAL_DARK, GILT = "#b8432b", "#9a3522", "#c9a45c"
 # Feedback tones: each pairs with INK/PAPER at 4.5:1 or better so status text stays readable.
 SUCCESS = "#35602f"
@@ -167,7 +167,30 @@ QLabel#emptyTitle {{ font-family: '{SERIF}'; font-size: 28px; color: {INK}; }}
 QLabel#heroTitle {{ font-family: '{SERIF}'; color: {PAPER}; }}
 QLabel#heroText {{ color: #c7baa3; font-size: 15px; }}
 QLabel#heroHint {{ color: #8f826e; font-size: 12px; }}
-QLabel#shelfCaption {{ color: #7c6f5c; font-size: 10px; font-weight: 500; }}
+QLabel#shelfCaption {{ color: #a89a84; font-size: 10px; font-weight: 500; }}
+QFrame#dropCard {{ background: {PAGE}; border: 2px dashed #cdbb98; border-radius: 18px; }}
+QFrame#stateCard {{ background: {PAGE}; border: 1px solid {LINE}; border-radius: 18px; }}
+QFrame#errorCard {{ background: #fdf3ee; border: 1px solid #e4b9aa; border-radius: 18px; }}
+QLabel#cardTitle {{ font-family: '{SERIF}'; font-size: 22px; color: {INK}; }}
+QLabel#cardFile {{ color: {TEXT_2}; font-size: 12px; }}
+QLabel#cardBody {{ color: {TEXT_2}; font-size: 13px; }}
+QLabel#adviceTitle {{ color: {INK}; font-size: 12px; font-weight: 600; }}
+QLabel#privacy {{ color: {TEXT_3}; font-size: 11px; }}
+QLabel#stepBadge {{ border: 1px solid #cdbb98; border-radius: 10px; color: {TEXT_2}; font-size: 11px; font-weight: 600; }}
+QLabel#stepBadge[current="true"] {{ background: {INK}; border-color: {INK}; color: {PAPER}; }}
+QLabel#stepText {{ color: {TEXT_2}; font-size: 12px; }}
+QLabel#stepText[current="true"] {{ color: {INK}; font-weight: 500; }}
+QLabel#stepArrow {{ color: #b9a98a; font-size: 12px; }}
+QLabel#errorBadge {{ background: {SEAL}; color: #fff6ea; border-radius: 18px; font-size: 18px; font-weight: 700; }}
+QPlainTextEdit#errorDetails {{ background: rgba(23, 19, 15, 0.05); border: 1px solid {LINE}; border-radius: 8px; padding: 4px 6px;
+    font-family: 'DejaVu Sans Mono', 'Consolas', monospace; font-size: 11px; color: {TEXT_2}; }}
+QLabel#dialogTitle {{ font-family: '{SERIF}'; font-size: 20px; color: {INK}; }}
+QLabel#urlCount {{ color: {TEXT_2}; font-size: 12px; font-weight: 500; }}
+QLabel#urlCount[tone="ok"] {{ color: {SUCCESS}; }}
+QLabel#urlCount[tone="warn"] {{ color: {SEAL_DARK}; }}
+QPlainTextEdit#urlEditor {{ background: {PAGE}; border: 1px solid {LINE}; border-radius: 8px; padding: 4px 4px;
+    font-family: '{SANS}', 'Segoe UI', 'Noto Sans', sans-serif; font-size: 13px; color: {INK}; }}
+QPlainTextEdit#urlEditor:focus {{ border-color: {SEAL}; }}
 QLabel#cover {{ background: {PAGE}; border: 1px solid {LINE}; border-radius: 3px; }}
 QFrame#hline {{ background: {LINE}; min-height: 1px; max-height: 1px; border: none; }}
 QFrame#vline {{ background: {LINE}; min-width: 1px; max-width: 1px; border: none; }}

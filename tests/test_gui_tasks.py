@@ -148,12 +148,12 @@ class TaskLifecycleTests(unittest.TestCase):
         def explode():
             raise RuntimeError("não foi possível converter")
 
-        with patch("liber.gui.QMessageBox.critical") as critical:
-            self.window._start("Gerando EPUB...", explode, lambda _: None)
-            self.assertFalse(self.window.export_button.isEnabled())
-            self.assertTrue(self._wait_idle())
+        self.window._start("Gerando EPUB...", explode, lambda _: None)
+        self.assertFalse(self.window.export_button.isEnabled())
+        self.assertTrue(self._wait_idle())
 
-        critical.assert_called_once()
+        self.assertEqual(self.window.body_card, "error")
+        self.assertEqual(self.window.error_cause.text(), "não foi possível converter")
         self.assertFalse(self.window.busy)
         self.assertTrue(self.window.export_button.isEnabled())
         for control in self.window._busy_controls():
@@ -165,24 +165,68 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertIsNone(self.window.failure)
 
     def test_failed_analysis_leaves_no_exportable_project_behind(self):
-        with patch("liber.gui.QMessageBox.critical"):
-            self.window._analyze_pdf(str(self.root / "missing.pdf"))
-            self.assertTrue(self._wait_idle())
+        self.window._analyze_pdf(str(self.root / "missing.pdf"))
+        self.assertTrue(self._wait_idle())
 
         self.assertIsNone(self.window.pdf)
         self.assertFalse(self.window.export_button.isEnabled())
-        self.assertEqual(self.window.screen_name, "start")
+        # The reason stays on screen, with a way to pick another file.
+        self.assertEqual(self.window.screen_name, "workspace")
+        self.assertEqual(self.window.body_card, "error")
+        self.assertEqual(self.window.error_title.text(), "Não foi possível abrir este PDF")
+        self.assertEqual(self.window.error_action.text(), "Escolher outro PDF")
 
     def test_failed_analysis_rolls_back_to_the_previous_project(self):
         project = self._load_pdf()
-        with patch("liber.gui.QMessageBox.critical"):
-            self.window._analyze_pdf(str(self.root / "missing.pdf"))
-            self.assertTrue(self._wait_idle())
+        self.window._analyze_pdf(str(self.root / "missing.pdf"))
+        self.assertTrue(self._wait_idle())
 
         self.assertIs(self.window.pdf, project)
         self.assertTrue(self.window.export_button.isEnabled())
         self.assertEqual(self.window.screen_name, "workspace")
         self.assertEqual(self.window.mode, "pdf")
+
+    def test_a_failure_card_shows_the_message_and_reveals_the_details(self):
+        self._load_pdf()
+        self.window._error("Arquivo corrompido: página 3.")
+
+        self.assertEqual(self.window.body_card, "error")
+        self.assertEqual(self.window.mode_stack.currentIndex(), 2)
+        self.assertEqual(self.window.error_cause.text(), "Arquivo corrompido: página 3.")
+        self.assertTrue(self.window.error_details.isHidden())
+        self.window.error_details_button.click()
+        self.assertFalse(self.window.error_details.isHidden())
+        self.assertEqual(self.window.error_details.toPlainText(), "Arquivo corrompido: página 3.")
+
+        self.window.error_action.click()
+        self.assertIsNone(self.window.body_card)
+        self.assertEqual(self.window.mode_stack.currentIndex(), 0)
+        # The short failure line stays in the footer after the card is gone.
+        self.assertTrue(self.window.activity.text().startswith("Falha: "))
+
+    def test_a_task_on_an_empty_body_shows_a_loading_card_until_it_ends(self):
+        self.window._show_workspace("manga")
+        self.window._start("Convertendo páginas do PDF...", lambda: time.sleep(0.2), lambda _: None)
+
+        self.assertEqual(self.window.body_card, "loading")
+        self.assertEqual(self.window.mode_stack.currentIndex(), 2)
+        self.assertEqual(self.window.loading_title.text(), "Convertendo páginas do PDF")
+        self.assertFalse(self.window.cancel_button.isHidden())
+        self.assertTrue(self._wait_idle())
+        self.assertIsNone(self.window.body_card)
+        self.assertEqual(self.window.mode_stack.currentIndex(), 1)
+
+    def test_header_import_buttons_wait_for_something_to_work_on(self):
+        self.window._show_workspace("pdf")
+        self.assertTrue(self.window.pdf_import_button.isHidden())
+        self._load_pdf()
+        self.assertFalse(self.window.pdf_import_button.isHidden())
+
+        self.window._show_workspace("manga")
+        self.assertTrue(self.window.manga_add_group.isHidden())
+        self.assertTrue(self.window.pdf_import_button.isHidden())
+        self.window._append_manga_pages([self._page(1)])
+        self.assertFalse(self.window.manga_add_group.isHidden())
 
     def test_new_pdf_resets_the_block_filter(self):
         self._load_pdf()
@@ -249,16 +293,15 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertTrue(self._wait_idle())
 
     def test_validation_notices_use_the_activity_line(self):
-        with patch("liber.gui.QMessageBox.critical") as critical:
-            self.window._export_pdf()
-            self.assertEqual(self.window.activity.text(), "Importe um PDF primeiro.")
-            self.window._export_manga()
-            self.assertEqual(self.window.activity.text(), "Adicione imagens primeiro.")
-            self.window._add_pdf_cover()
-            self.assertEqual(self.window.activity.text(), "Importe um PDF primeiro.")
-            self.window._imported([], [])
+        self.window._export_pdf()
+        self.assertEqual(self.window.activity.text(), "Importe um PDF primeiro.")
+        self.window._export_manga()
+        self.assertEqual(self.window.activity.text(), "Adicione imagens primeiro.")
+        self.window._add_pdf_cover()
+        self.assertEqual(self.window.activity.text(), "Importe um PDF primeiro.")
+        self.window._imported([], [])
         self.assertEqual(self.window.activity.text(), "Nenhuma imagem de página foi encontrada. Tente salvar as imagens e usar 'Adicionar pasta'.")
-        critical.assert_not_called()
+        self.assertIsNone(self.window.body_card)
         self.assertIsNone(self.window.failure)
 
     def test_manga_title_falls_back_instead_of_using_the_temp_folder(self):
