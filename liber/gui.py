@@ -415,7 +415,12 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         # The language and the widget tree changed; both fits must run again.
         self._bar_bucket = None
         self._hero_bucket = None
-        QApplication.instance().setStyleSheet(THEME)
+        # Reapplying an identical sheet repolishes every widget, which is the costliest step of a rebuild.
+        if QApplication.instance().styleSheet() != THEME:
+            QApplication.instance().setStyleSheet(THEME)
+        # A rebuild (language switch) must not replay the opening shelf animation.
+        previous = getattr(self, "shelf", None)
+        intro_started = previous.started if previous is not None else None
         self.screens = QStackedWidget()
         self.screens.addWidget(self._start_screen())
         self.screens.addWidget(self._workspace())
@@ -425,8 +430,10 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         self._set_mode(self.mode)
         self._fit_bar(self.width(), force=True)
         self._set_busy(self.busy)
+        if intro_started is not None:
+            self.shelf.started = intro_started
         if self.screen_name == "start":
-            self._show_start()
+            self._show_start(replay=intro_started is None)
         else:
             self.screens.setCurrentIndex(1)
 
@@ -466,12 +473,13 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         animation.start()
         self._animation = animation
 
-    def _show_start(self):
+    def _show_start(self, replay: bool = True):
         self.screen_name = "start"
         self._refresh_shelf()
         self.screens.setCurrentIndex(0)
-        self.shelf.restart()
-        self._fade_in(self.hero, 900)
+        if replay:
+            self.shelf.restart()
+            self._fade_in(self.hero, 900)
 
     def _show_workspace(self, mode: str):
         self._set_mode(mode)

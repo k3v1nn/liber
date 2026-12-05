@@ -79,6 +79,8 @@ class WorkspaceLayout:
         if compact or icon:
             button.setToolTip(self._t(label))
         button.setCursor(Qt.CursorShape.PointingHandCursor)
+        # A click must not leave the focus border behind (a file dialog hands focus back to the button); Tab still shows it.
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         button.setFixedHeight(height)
         if kind:
             button.setProperty("kind", kind)
@@ -116,6 +118,7 @@ class WorkspaceLayout:
         for code, name in (("pt", "Português"), ("en", "English")):
             button = QPushButton(code.upper())
             button.setProperty("kind", "lang")
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             button.setProperty("dark", dark)
             button.setCheckable(True)
             button.setChecked(self.ui_language == code)
@@ -233,6 +236,7 @@ class WorkspaceLayout:
         row.setSpacing(10)
         brand = QPushButton(APP_NAME)
         brand.setProperty("kind", "brand")
+        brand.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         brand.setIcon(QIcon(brand_mark(28)))
         brand.setIconSize(QSize(28, 28))
         brand.setCursor(Qt.CursorShape.PointingHandCursor)

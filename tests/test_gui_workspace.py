@@ -112,6 +112,23 @@ class WorkspaceTests(unittest.TestCase):
         self.window._show_start()
         self.assertEqual(self.window.shelf.books[0]["path"], str(target))
 
+    def test_language_switch_keeps_the_shelf_intro_from_replaying(self):
+        started = self.window.shelf.started - 30
+        self.window.shelf.started = started
+        self.window._change_language("en")
+        self.app.processEvents()
+        self.assertEqual(self.window.ui_language, "en")
+        self.assertEqual(self.window.shelf.started, started)
+
+    def test_clicking_a_button_does_not_leave_it_focused(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QPushButton
+        self.window._show_workspace("manga")
+        buttons = [b for b in self.window.findChildren(QPushButton) if b.property("kind") in ("outline", "ink", "seal", "lang", "tab")]
+        self.assertTrue(buttons)
+        for button in buttons:
+            self.assertEqual(button.focusPolicy(), Qt.FocusPolicy.TabFocus, button.text())
+
     def test_shelf_finds_the_book_under_the_mouse(self):
         shelf = self.window.shelf
         shelf.resize(1000, 214)
