@@ -13,9 +13,9 @@ from PySide6.QtCore import QSettings
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication, QDialog
 
-from conversor.gui import MainWindow, UrlImportDialog, parse_url_lines
-from conversor.web_images import ImportCancelled, ImportReport
-from conversor.widgets import THUMBNAILS
+from liber.gui import MainWindow, UrlImportDialog, parse_url_lines
+from liber.web_images import ImportCancelled, ImportReport
+from liber.widgets import THUMBNAILS
 
 
 class ImportWindowTests(unittest.TestCase):
@@ -130,8 +130,8 @@ class ImportWindowTests(unittest.TestCase):
                                             skipped=position - 1, truncated=position == len(targets)))
             return reports
 
-        with patch("conversor.gui.UrlImportDialog", _AcceptedDialog(urls)), \
-                patch("conversor.gui.import_images_from_urls", side_effect=fake_import):
+        with patch("liber.gui.UrlImportDialog", _AcceptedDialog(urls)), \
+                patch("liber.gui.import_images_from_urls", side_effect=fake_import):
             self.window._add_url()
             self.assertTrue(self._wait_idle())
 
@@ -171,8 +171,8 @@ class ImportWindowTests(unittest.TestCase):
                 time.sleep(0.01)
             raise ImportCancelled()
 
-        with patch("conversor.gui.UrlImportDialog", _AcceptedDialog(["https://example.org/um"])), \
-                patch("conversor.gui.import_images_from_urls", side_effect=fake_import):
+        with patch("liber.gui.UrlImportDialog", _AcceptedDialog(["https://example.org/um"])), \
+                patch("liber.gui.import_images_from_urls", side_effect=fake_import):
             self.window._add_url()
             self.assertTrue(self._wait(started.is_set))
             self.assertFalse(self.window.cancel_button.isHidden())
@@ -187,7 +187,7 @@ class ImportWindowTests(unittest.TestCase):
         self.assertTrue(self.window.cancel_button.isHidden())
 
     def test_removing_the_last_page_of_a_source_cleans_its_temp_folder(self):
-        download = self.window._new_temp("conversor-epub-hq-")
+        download = self.window._new_temp("liber-hq-")
         folder = Path(download.name)
         pages = [folder / "page-0001.png", folder / "page-0002.png"]
         for index, path in enumerate(pages):
@@ -214,7 +214,7 @@ class ImportWindowTests(unittest.TestCase):
             threads.append(threading.get_ident())
             return _small_image(size)
 
-        with patch("conversor.widgets._decode_thumbnail", side_effect=fake_decode):
+        with patch("liber.widgets._decode_thumbnail", side_effect=fake_decode):
             started = time.monotonic()
             self.window._append_manga_pages(paths)
             elapsed = time.monotonic() - started

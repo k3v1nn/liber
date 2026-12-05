@@ -13,8 +13,8 @@ from PySide6.QtCore import QSize
 from PySide6.QtGui import QColor, QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QListWidgetItem
 
-from conversor.gui import _read_oriented_pixmap
-from conversor.widgets import THUMBNAIL_CACHE_LIMIT, PAGE_PATH, CoverThumb, PageList, PagePreview, THUMBNAILS
+from liber.gui import _read_oriented_pixmap
+from liber.widgets import THUMBNAIL_CACHE_LIMIT, PAGE_PATH, CoverThumb, PageList, PagePreview, THUMBNAILS
 
 
 class PreviewImageTests(unittest.TestCase):
@@ -137,7 +137,7 @@ class ThumbnailPaintTests(unittest.TestCase):
             image.fill(QColor("#4a7a3a"))
             return image
 
-        with patch("conversor.widgets._decode_thumbnail", side_effect=slow_decode):
+        with patch("liber.widgets._decode_thumbnail", side_effect=slow_decode):
             began = time.monotonic()
             view.grab()
             elapsed = time.monotonic() - began
@@ -159,12 +159,12 @@ class ThumbnailPaintTests(unittest.TestCase):
 
     def test_cached_thumbnail_is_never_decoded_again(self):
         view = self._view()
-        with patch("conversor.widgets._decode_thumbnail", side_effect=self._image) as first:
+        with patch("liber.widgets._decode_thumbnail", side_effect=self._image) as first:
             view.grab()
             self.assertTrue(self._wait(lambda: not THUMBNAILS.busy()))
             self.assertEqual(first.call_count, 1)
 
-        with patch("conversor.widgets._decode_thumbnail", side_effect=self._image) as second:
+        with patch("liber.widgets._decode_thumbnail", side_effect=self._image) as second:
             view.grab()
             self.app.processEvents()
             self.assertEqual(second.call_count, 0)

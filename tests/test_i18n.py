@@ -7,12 +7,12 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-import conversor
-from conversor.gui import TYPE_LABELS
-from conversor.i18n import EN
-from conversor.models import BLOCK_ROLES, PAGE_ROLES
+import liber
+from liber.gui import TYPE_LABELS
+from liber.i18n import EN
+from liber.models import BLOCK_ROLES, PAGE_ROLES
 
-PACKAGE = Path(conversor.__file__).parent
+PACKAGE = Path(liber.__file__).parent
 # Methods that pass a string argument through `_t`, with the positions of those arguments.
 TRANSLATING_CALLS = {
     "_t": (0,), "_plural": (1, 2), "_start": (0,), "_label": (0,), "_plain_label": (0,),

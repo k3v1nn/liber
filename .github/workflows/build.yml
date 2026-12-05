@@ -99,7 +99,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !(inputs.release || startsWith(github.ref, 'refs/tags/')) }}
         with:
-          name: ConversorEPUB-${{ matrix.name }}
+          name: Liber-${{ matrix.name }}
           path: release/*.zip
           if-no-files-found: error
           retention-days: 7

@@ -13,9 +13,9 @@ from PySide6.QtCore import QEvent, QMimeData, QPointF, QSettings, QThread, QUrl,
 from PySide6.QtGui import QDropEvent
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from conversor.gui import MainWindow, current_task
-from conversor.models import PdfProject
-from conversor.pdf_analysis import analyze_pdf
+from liber.gui import MainWindow, current_task
+from liber.models import PdfProject
+from liber.pdf_analysis import analyze_pdf
 
 
 class TaskLifecycleTests(unittest.TestCase):
@@ -108,7 +108,7 @@ class TaskLifecycleTests(unittest.TestCase):
                 time.sleep(0.005)
             return "finished"
 
-        download = tempfile.TemporaryDirectory(prefix="conversor-epub-hq-")
+        download = tempfile.TemporaryDirectory(prefix="liber-hq-")
         Path(download.name, "001.png").write_bytes(b"page")
         self.window.temp_downloads.append(download)
         self.window._start("Baixando imagens da página...", worker, results.append)
@@ -148,7 +148,7 @@ class TaskLifecycleTests(unittest.TestCase):
         def explode():
             raise RuntimeError("não foi possível converter")
 
-        with patch("conversor.gui.QMessageBox.critical") as critical:
+        with patch("liber.gui.QMessageBox.critical") as critical:
             self.window._start("Gerando EPUB...", explode, lambda _: None)
             self.assertFalse(self.window.export_button.isEnabled())
             self.assertTrue(self._wait_idle())
@@ -165,7 +165,7 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertIsNone(self.window.failure)
 
     def test_failed_analysis_leaves_no_exportable_project_behind(self):
-        with patch("conversor.gui.QMessageBox.critical"):
+        with patch("liber.gui.QMessageBox.critical"):
             self.window._analyze_pdf(str(self.root / "missing.pdf"))
             self.assertTrue(self._wait_idle())
 
@@ -175,7 +175,7 @@ class TaskLifecycleTests(unittest.TestCase):
 
     def test_failed_analysis_rolls_back_to_the_previous_project(self):
         project = self._load_pdf()
-        with patch("conversor.gui.QMessageBox.critical"):
+        with patch("liber.gui.QMessageBox.critical"):
             self.window._analyze_pdf(str(self.root / "missing.pdf"))
             self.assertTrue(self._wait_idle())
 
@@ -224,8 +224,8 @@ class TaskLifecycleTests(unittest.TestCase):
             seen.append(snapshot)
 
         target = str(self.root / "book.epub")
-        with patch("conversor.gui.QFileDialog.getSaveFileName", return_value=(target, "")), \
-                patch("conversor.gui.export_pdf", side_effect=fake_export), \
+        with patch("liber.gui.QFileDialog.getSaveFileName", return_value=(target, "")), \
+                patch("liber.gui.export_pdf", side_effect=fake_export), \
                 patch.object(self.window, "_export_done"):
             self.window._export_pdf()
             self.assertTrue(self._wait_idle())
@@ -249,7 +249,7 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertTrue(self._wait_idle())
 
     def test_validation_notices_use_the_activity_line(self):
-        with patch("conversor.gui.QMessageBox.critical") as critical:
+        with patch("liber.gui.QMessageBox.critical") as critical:
             self.window._export_pdf()
             self.assertEqual(self.window.activity.text(), "Importe um PDF primeiro.")
             self.window._export_manga()
@@ -262,14 +262,14 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertIsNone(self.window.failure)
 
     def test_manga_title_falls_back_instead_of_using_the_temp_folder(self):
-        download = tempfile.TemporaryDirectory(prefix="conversor-epub-hq-")
+        download = tempfile.TemporaryDirectory(prefix="liber-hq-")
         self.window.temp_downloads.append(download)
         path = Path(download.name, "001.png")
         Image.new("RGB", (40, 60), (10, 0, 0)).save(path)
         self.window._append_manga_pages([path])
         self.window._show_workspace("manga")
 
-        with patch("conversor.gui.QFileDialog.getSaveFileName", return_value=("", "")) as save:
+        with patch("liber.gui.QFileDialog.getSaveFileName", return_value=("", "")) as save:
             self.window._export_manga()
 
         self.assertEqual(self.window.manga.title, "HQ")

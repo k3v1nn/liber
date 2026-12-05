@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from conversor.web_images import (
+from liber.web_images import (
     ALL_FAILED_MESSAGE,
     IMAGE_PROGRESS_MESSAGE,
     NOT_HTML_MESSAGE,
@@ -339,7 +339,7 @@ class ImportImagesTests(unittest.TestCase):
                 request.send(200, {"Content-Type": "image/png"}, _png("red"))
 
         routes = {"/page": _html(_gallery("/flaky.png")), "/flaky.png": flaky}
-        with patch("conversor.web_images.RETRY_BACKOFF", 0.01):
+        with patch("liber.web_images.RETRY_BACKOFF", 0.01):
             with _Server(routes) as server, TemporaryDirectory() as tmp:
                 reports = import_images_from_urls([server.url("/page")], Path(tmp))
         self.assertEqual(attempts["count"], 3)
@@ -352,7 +352,7 @@ class ImportImagesTests(unittest.TestCase):
             "/fast.png": _image(_png("red")),
             "/slow.png": _delayed(_png("blue"), delay=1.0),
         }
-        with patch("conversor.web_images.URL_DEADLINE", 0.5):
+        with patch("liber.web_images.URL_DEADLINE", 0.5):
             with _Server(routes) as server, TemporaryDirectory() as tmp:
                 started = time.monotonic()
                 report = import_images_from_urls([server.url("/page")], Path(tmp))[0]
@@ -393,7 +393,7 @@ class ImportImagesTests(unittest.TestCase):
     def test_gallery_stops_at_the_candidate_limit(self):
         routes = {"/page": _html(_gallery("/1.png", "/2.png", "/3.png"))}
         routes.update({f"/{number}.png": _image(_png("red")) for number in (1, 2, 3)})
-        with patch("conversor.web_images.MAX_GALLERY_IMAGES", 2):
+        with patch("liber.web_images.MAX_GALLERY_IMAGES", 2):
             with _Server(routes) as server, TemporaryDirectory() as tmp:
                 report = import_images_from_urls([server.url("/page")], Path(tmp))[0]
         self.assertTrue(report.truncated)

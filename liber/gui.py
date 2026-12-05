@@ -37,7 +37,7 @@ from .widgets import BLOCK_INDEX, BLOCK_LABEL, BLOCK_PAGE, BLOCK_ROLE, PAGE_CHAP
 IMAGE_FILTER = "Imagens (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 # Imported URL pages land in a temporary folder; its name must never become the book title.
-TEMP_FOLDER_PREFIXES = ("conversor-epub-hq-", "conversor-epub-pdf-hq-")
+TEMP_FOLDER_PREFIXES = ("liber-hq-", "liber-pdf-hq-")
 TYPE_LABELS = {"Imagem": "Imagem", "Nota": "Nota", "Legenda": "Legenda", "Ignorar": "Ignorado"}
 # Icon and colour that back up the tone of the footer message, so a failure never relies on colour alone.
 TONE_ICONS = {"success": ("check", SUCCESS), "warning": ("alert", WARN_INK), "failure": ("alert", SEAL_DARK)}
@@ -206,7 +206,7 @@ class MainWindow(WorkspaceLayout, QMainWindow):
     def __init__(self, settings: QSettings | None = None):
         super().__init__()
         load_fonts()
-        self.settings = settings or QSettings("ConversorEPUB", "ConversorEPUB")
+        self.settings = settings or QSettings("Liber", "Liber")
         saved_language = self.settings.value("ui_language", "pt")
         self.ui_language = saved_language if saved_language in ("pt", "en") else "pt"
         self.setWindowTitle(APP_NAME)
@@ -1082,7 +1082,7 @@ class MainWindow(WorkspaceLayout, QMainWindow):
             if not path:
                 return
             source = Path(path)
-        temp = self._new_temp("conversor-epub-pdf-hq-")
+        temp = self._new_temp("liber-pdf-hq-")
         self._show_workspace("manga")
         self._start("Convertendo páginas do PDF...", import_comic_pdf,
                     lambda pages: self._comic_pdf_loaded(pages, source), source, temp.name,
@@ -1116,7 +1116,7 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         if not urls:
             self._message(self._t("Nenhum link válido para importar."), "warning")
             return
-        temp = self._new_temp("conversor-epub-hq-")
+        temp = self._new_temp("liber-hq-")
         progress = ImportProgress()
         progress.advanced.connect(self._import_progress, Qt.ConnectionType.QueuedConnection)
         # The hub must outlive the worker emitting into it.

@@ -17,12 +17,12 @@ import pymupdf
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
-from conversor.epub_export import export_manga, export_pdf
-from conversor.models import Block, MangaProject, PdfProject
-from conversor.pdf_analysis import _guess_page_role, _reading_order, _tessdata_candidates, analyze_pdf
-from conversor.web_images import import_images_from_urls
-from conversor.i18n import translate_engine_message
-from conversor.comic_pdf import import_comic_pdf
+from liber.epub_export import export_manga, export_pdf
+from liber.models import Block, MangaProject, PdfProject
+from liber.pdf_analysis import _guess_page_role, _reading_order, _tessdata_candidates, analyze_pdf
+from liber.web_images import import_images_from_urls
+from liber.i18n import translate_engine_message
+from liber.comic_pdf import import_comic_pdf
 
 
 NAMESPACES = {
@@ -216,7 +216,7 @@ class ConversionTests(unittest.TestCase):
                 def get(self, url, **_kwargs):
                     return Response(jpeg_data if url.endswith("photo.jpg") else png_data, url)
 
-            with patch("conversor.web_images.requests.Session", return_value=Session()):
+            with patch("liber.web_images.requests.Session", return_value=Session()):
                 imported = import_images_from_urls(["https://example.org/photo.jpg"], root / "imported")[0].paths
                 mirrored = import_images_from_urls(["https://example.org/mirror.png"], root / "mirrored")[0].paths
 
@@ -489,7 +489,7 @@ class ConversionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             data = io.BytesIO()
             Image.new("RGB", (400, 600), "white").save(data, format="PNG")
-            with patch("conversor.web_images.requests.Session", return_value=Session(data.getvalue())):
+            with patch("liber.web_images.requests.Session", return_value=Session(data.getvalue())):
                 report = import_images_from_urls(["https://example.org/chapter"], tmp)[0]
             pages = report.paths
             self.assertEqual([page.name for page in pages], ["page-0001.png", "page-0002.png"])
@@ -526,7 +526,7 @@ class ConversionTests(unittest.TestCase):
             return responses.get(url) or response(url, "text/plain", b"Not found", 404)
 
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("conversor.web_images.requests.Session.get", side_effect=get):
+            with patch("liber.web_images.requests.Session.get", side_effect=get):
                 pages = import_images_from_urls([original_url], tmp)[0].paths
             self.assertEqual([page.name for page in pages], ["page-0001.png", "page-0002.png"])
             self.assertEqual({page.parent.name for page in pages}, {"source-01"})

@@ -14,12 +14,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SOURCE_FILES = [
-    ROOT / "LICENSE", ROOT / "README.md", ROOT / "requirements.txt",
+    ROOT / "LICENSE", ROOT / "README.md", ROOT / "README.pt-BR.md", ROOT / "CHANGELOG.md", ROOT / "requirements.txt",
     ROOT / "build.py", ROOT / "run_app.py", ROOT / ".github" / "workflows" / "build.yml",
     ROOT / "assets" / "icon.png",
     *sorted((ROOT / "assets" / "fonts").glob("*")),
     *sorted(path for path in (ROOT / "docs").rglob("*") if path.is_file()),
-    *sorted((ROOT / "conversor").glob("*.py")),
+    *sorted((ROOT / "liber").glob("*.py")),
     *sorted((ROOT / "tests").glob("*.py")),
     *sorted((ROOT / "resources" / "tessdata").glob("*")),
 ]
@@ -35,7 +35,7 @@ def build() -> Path:
     mode = "--onedir" if system == "Darwin" else "--onefile"
     subprocess.run([
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-        mode, "--windowed", "--name", "ConversorEPUB",
+        mode, "--windowed", "--name", "Liber",
         "--icon", str(ROOT / "assets" / "icon.png"),
         "--add-data", f"{ROOT / 'assets' / 'icon.png'}{':' if system != 'Windows' else ';'}assets",
         "--add-data", f"{ROOT / 'assets' / 'fonts'}{':' if system != 'Windows' else ';'}assets/fonts",
@@ -43,10 +43,10 @@ def build() -> Path:
         str(ROOT / "run_app.py"),
     ], cwd=ROOT, check=True)
 
-    executable = ROOT / "dist" / ("ConversorEPUB.app" if system == "Darwin" else "ConversorEPUB.exe" if system == "Windows" else "ConversorEPUB")
+    executable = ROOT / "dist" / ("Liber.app" if system == "Darwin" else "Liber.exe" if system == "Windows" else "Liber")
     if not executable.exists():
         raise SystemExit(f"Build output missing: {executable}")
-    release = ROOT / "release" / f"ConversorEPUB-{label}-{machine}.zip"
+    release = ROOT / "release" / f"Liber-{label}-{machine}.zip"
     release.parent.mkdir(exist_ok=True)
 
     source_buffer = io.BytesIO()
@@ -62,7 +62,8 @@ def build() -> Path:
         shutil.copytree(executable, staging / executable.name, symlinks=True)
         shutil.copy2(ROOT / "LICENSE", staging / "LICENSE")
         shutil.copy2(ROOT / "README.md", staging / "README.md")
-        (staging / "codigo-fonte.zip").write_bytes(source_buffer.getvalue())
+        shutil.copy2(ROOT / "README.pt-BR.md", staging / "README.pt-BR.md")
+        (staging / "source-code.zip").write_bytes(source_buffer.getvalue())
         subprocess.run(["ditto", "-c", "-k", "--sequesterRsrc", str(staging), str(release)], check=True)
         shutil.rmtree(staging)
     else:
@@ -70,7 +71,8 @@ def build() -> Path:
             package.write(executable, executable.name)
             package.write(ROOT / "LICENSE", "LICENSE")
             package.write(ROOT / "README.md", "README.md")
-            package.writestr("codigo-fonte.zip", source_buffer.getvalue())
+            package.write(ROOT / "README.pt-BR.md", "README.pt-BR.md")
+            package.writestr("source-code.zip", source_buffer.getvalue())
     print(release)
     return release
 

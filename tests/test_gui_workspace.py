@@ -12,9 +12,9 @@ from PIL import Image
 from PySide6.QtCore import QPointF, QSettings
 from PySide6.QtWidgets import QApplication
 
-from conversor.gui import MainWindow
-from conversor.pdf_analysis import analyze_pdf
-from conversor.widgets import BLOCK_INDEX, PAGE_PATH
+from liber.gui import MainWindow
+from liber.pdf_analysis import analyze_pdf
+from liber.widgets import BLOCK_INDEX, PAGE_PATH
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -104,7 +104,7 @@ class WorkspaceTests(unittest.TestCase):
         self._load_pdf()
         target = self.root / "book.epub"
         target.touch()
-        with patch("conversor.gui.QStandardPaths.writableLocation", return_value=str(self.root / "data")):
+        with patch("liber.gui.QStandardPaths.writableLocation", return_value=str(self.root / "data")):
             self.window._export_done("pdf", str(target))
         recents = json.loads(self.settings.value("recent_epubs"))
         self.assertEqual(recents[0]["path"], str(target))

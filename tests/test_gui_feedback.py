@@ -14,8 +14,8 @@ from PySide6.QtCore import QMimeData, QPointF, QSettings, QUrl, Qt
 from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent, QKeySequence
 from PySide6.QtWidgets import QApplication, QLabel
 
-from conversor.gui import MainWindow
-from conversor.pdf_analysis import analyze_pdf
+from liber.gui import MainWindow
+from liber.pdf_analysis import analyze_pdf
 
 
 class FeedbackTests(unittest.TestCase):
@@ -109,7 +109,7 @@ class FeedbackTests(unittest.TestCase):
 
     def test_failure_is_styled_apart_and_cleared_by_the_next_success(self):
         self.window._show_workspace("pdf")
-        with patch("conversor.gui.QMessageBox.critical"):
+        with patch("liber.gui.QMessageBox.critical"):
             self.window._error("não foi possível converter")
         self.assertEqual(self.window.activity.property("tone"), "failure")
         self.assertTrue(self.window.activity_icon.isVisibleTo(self.window))
@@ -154,7 +154,7 @@ class FeedbackTests(unittest.TestCase):
         self.window._message("Analisando PDF...")
         self.window._set_mode("pdf")
         self.assertEqual(self.window.activity.text(), "Analisando PDF...")
-        with patch("conversor.gui.QMessageBox.critical"):
+        with patch("liber.gui.QMessageBox.critical"):
             self.window._error("não foi possível converter")
         self.window._set_mode("manga")
         self.assertIn("não foi possível converter", self.window.activity.text())

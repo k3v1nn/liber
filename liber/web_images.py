@@ -14,6 +14,8 @@ import requests
 from lxml import etree, html
 from PIL import Image, ImageOps
 
+from . import __version__
+
 
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
 MAX_PAGE_BYTES = 5 * 1024 * 1024
@@ -27,7 +29,7 @@ DOWNLOAD_WORKERS = 6
 RETRY_ATTEMPTS = 2
 RETRY_BACKOFF = 0.4
 RETRY_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
-HEADERS = {"User-Agent": "ConversorEPUB/0.1 (+local personal importer)"}
+HEADERS = {"User-Agent": f"Liber/{__version__} (+local personal importer)"}
 ORIENTATION_TAG = 0x0112
 FORMAT_EXTENSIONS = {"PNG": ".png", "JPEG": ".jpg", "GIF": ".gif", "WEBP": ".webp"}
 # Formats saved exactly as downloaded unless orientation or color mode forces a rewrite.
