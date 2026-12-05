@@ -484,7 +484,7 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         switched = mode != self.mode
         self.mode = mode
         if switched and self.body_card == "error":
-            self.body_card = None
+            self._close_error_card()
         self._sync_body()
         self.tab_buttons[mode].setChecked(True)
         self._refresh_status()
@@ -498,6 +498,12 @@ class MainWindow(WorkspaceLayout, QMainWindow):
             self.mode_stack.setCurrentIndex(2)
         else:
             self.mode_stack.setCurrentIndex(0 if self.mode == "pdf" else 1)
+        self._sync_cancel()
+
+    def _sync_cancel(self):
+        """The loading card carries its own Cancel, so the header one shows only when no card does."""
+        card = self.body_card == "loading" and self.body_card_mode == self.mode
+        self.cancel_button.setVisible(self.busy and not card)
 
     def _body_has_content(self) -> bool:
         return bool(self.pdf and self.pdf.blocks) if self.mode == "pdf" else bool(self.manga.pages)
@@ -515,9 +521,15 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         self.card_bar.start()
         self._show_card("loading")
 
+    def _close_error_card(self):
+        """With the card gone the footer is the only place left to say what failed."""
+        self.body_card = None
+        if self.failure is not None:
+            self._show_activity(self._t("Falha: {message}", message=self.failure), "failure")
+
     def _dismiss_error(self):
         if self.body_card == "error":
-            self.body_card = None
+            self._close_error_card()
             self._sync_body()
 
     def _run_error_action(self):
@@ -611,7 +623,7 @@ class MainWindow(WorkspaceLayout, QMainWindow):
             control.setEnabled(not busy)
         for toggle in self.language_toggles:
             toggle.setEnabled(not busy)
-        self.cancel_button.setVisible(busy)
+        self._sync_cancel()
         self.cancel_button.setEnabled(busy)
         self.card_cancel_button.setEnabled(busy)
         self.shortcut_cancel.setEnabled(busy)
@@ -665,7 +677,12 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         if self.screen_name == "start":
             self._show_workspace(self.mode)
         self.failure = message
-        self._show_activity(self._t("Falha: {message}", message=message), "failure")
+        if title:
+            # The title already says what failed, so the line below carries only the reason.
+            reason = re.sub(r"^(?:Não foi possível|Could not|Couldn't|Failed)[^:]{0,60}:\s+", "", message)
+            message = reason[:1].upper() + reason[1:]
+        # The card shows the reason; the footer must not say it a second time.
+        self._show_activity(self._t("Falha: veja os detalhes no cartão."), "failure")
         self.error_title.setText(self._t(title or "Não foi possível concluir a tarefa"))
         self.error_cause.setText(message)
         self.error_advice.setText(self._t(advice or "Tente de novo. Se o problema continuar, abra “Detalhes” e confira a mensagem técnica."))
@@ -842,7 +859,7 @@ class MainWindow(WorkspaceLayout, QMainWindow):
         if origin[0] == "workspace":
             self._show_workspace(origin[1])
         # The reason has to be seen where the user is looking, so the workspace stays even when the app started here.
-        self._error(message, title="Não foi possível abrir este PDF",
+        self._error(message, title="Falha ao abrir o PDF",
                     advice="• Confira se o arquivo abre em outro leitor de PDF.\n• Se ele tiver senha, remova-a antes de importar.",
                     action=("Escolher outro PDF", self._open_pdf))
 

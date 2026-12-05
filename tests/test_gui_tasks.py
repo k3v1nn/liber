@@ -173,7 +173,7 @@ class TaskLifecycleTests(unittest.TestCase):
         # The reason stays on screen, with a way to pick another file.
         self.assertEqual(self.window.screen_name, "workspace")
         self.assertEqual(self.window.body_card, "error")
-        self.assertEqual(self.window.error_title.text(), "Não foi possível abrir este PDF")
+        self.assertEqual(self.window.error_title.text(), "Falha ao abrir o PDF")
         self.assertEqual(self.window.error_action.text(), "Escolher outro PDF")
 
     def test_failed_analysis_rolls_back_to_the_previous_project(self):
@@ -211,10 +211,31 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertEqual(self.window.body_card, "loading")
         self.assertEqual(self.window.mode_stack.currentIndex(), 2)
         self.assertEqual(self.window.loading_title.text(), "Convertendo páginas do PDF")
-        self.assertFalse(self.window.cancel_button.isHidden())
+        # The card carries the only visible Cancel; the header one returns once the card is gone.
+        self.assertTrue(self.window.cancel_button.isHidden())
+        self.assertFalse(self.window.card_cancel_button.isHidden())
         self.assertTrue(self._wait_idle())
         self.assertIsNone(self.window.body_card)
         self.assertEqual(self.window.mode_stack.currentIndex(), 1)
+
+    def test_header_cancel_stays_for_a_task_without_a_loading_card(self):
+        self.window._show_workspace("manga")
+        self.window._append_manga_pages([self._page(1)])
+        self.window._start("Gerando EPUB...", lambda: time.sleep(0.2), lambda _: None)
+        self.assertIsNone(self.window.body_card)
+        self.assertFalse(self.window.cancel_button.isHidden())
+        self.assertTrue(self._wait_idle())
+
+    def test_failure_card_says_the_reason_once(self):
+        self.window._show_workspace("pdf")
+        self.window._error("Não foi possível abrir o PDF: arquivo protegido por senha.", title="Falha ao abrir o PDF")
+        self.assertEqual(self.window.error_title.text(), "Falha ao abrir o PDF")
+        self.assertEqual(self.window.error_cause.text(), "Arquivo protegido por senha.")
+        # The footer points at the card instead of repeating the reason.
+        self.assertNotIn("senha", self.window.activity.text())
+        self.assertTrue(self.window.activity.text().startswith("Falha: "))
+        self.window.error_action.click()
+        self.assertIn("senha", self.window.activity.text())
 
     def test_header_import_buttons_wait_for_something_to_work_on(self):
         self.window._show_workspace("pdf")

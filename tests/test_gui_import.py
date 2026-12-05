@@ -176,7 +176,7 @@ class ImportWindowTests(unittest.TestCase):
                 patch("liber.gui.import_images_from_urls", side_effect=fake_import):
             self.window._add_url()
             self.assertTrue(self._wait(started.is_set))
-            self.assertFalse(self.window.cancel_button.isHidden())
+            self.assertFalse(self.window.card_cancel_button.isHidden())
             self.window._cancel_task()
             self.assertTrue(self._wait_idle())
 
